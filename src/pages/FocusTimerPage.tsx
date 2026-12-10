@@ -87,6 +87,9 @@ export const FocusTimerPage: React.FC = () => {
   const sessionStartedAtRef = useRef<string | null>(null);
   const rafRef = useRef<number | null>(null);
   const isFinalizingRef = useRef(false);
+  // Latest completion handler. The rAF loop below lives across many renders,
+  // so it must read the handler through a ref instead of capturing one.
+  const handleTimerCompleteRef = useRef<() => void>(() => {});
 
   const todayStr = getTodayDateString();
   const todayCompleted = sessions.filter((s) => s.completed && s.date === todayStr);
@@ -165,7 +168,7 @@ export const FocusTimerPage: React.FC = () => {
         const elapsed = Math.floor((now - startTimestampRef.current) / 1000);
         setElapsedSinceStart(elapsed);
         if (accumulatedSeconds + elapsed >= targetSecs) {
-          handleTimerComplete();
+          handleTimerCompleteRef.current();
           return;
         }
       }
@@ -215,6 +218,15 @@ export const FocusTimerPage: React.FC = () => {
     setElapsedSinceStart(0);
     isFinalizingRef.current = false;
   };
+
+  // Point the ref at this render's handler on every render. The rAF loop only
+  // re-runs on isRunning/accumulatedSeconds/targetMinutes, so before this the
+  // handler it called was the one captured when the run started: re-tagging the
+  // subject or task, or muting the chime, mid-session was ignored and the
+  // session was logged against the old tag.
+  useEffect(() => {
+    handleTimerCompleteRef.current = handleTimerComplete;
+  });
 
   const toggleTimer = () => {
     if (isRunning) {
