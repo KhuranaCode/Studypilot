@@ -367,6 +367,7 @@ export const FocusTimerPage: React.FC = () => {
       >
         <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-[#15171C] mb-8 max-w-md w-full justify-center">
           <button
+            aria-pressed={mode === 'focus'}
             onClick={() => switchMode(targetMinutes > 15 ? targetMinutes : 45, 'focus')}
             className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
               mode === 'focus'
@@ -377,6 +378,7 @@ export const FocusTimerPage: React.FC = () => {
             Deep Focus
           </button>
           <button
+            aria-pressed={mode === 'shortBreak'}
             onClick={() => switchMode(5, 'shortBreak')}
             className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               mode === 'shortBreak'
@@ -387,6 +389,7 @@ export const FocusTimerPage: React.FC = () => {
             <Coffee className="w-3.5 h-3.5" /> Short Break (5m)
           </button>
           <button
+            aria-pressed={mode === 'longBreak'}
             onClick={() => switchMode(15, 'longBreak')}
             className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all flex items-center justify-center gap-1.5 ${
               mode === 'longBreak'
@@ -437,7 +440,11 @@ export const FocusTimerPage: React.FC = () => {
               />
             </svg>
             <div className="absolute flex flex-col items-center justify-center">
-              <span className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono">
+              <span
+                role="timer"
+                aria-label={`${mode === 'focus' ? 'Focus' : 'Break'} timer, ${Math.floor(remainingSeconds / 60)} minutes ${remainingSeconds % 60} seconds remaining`}
+                className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white font-mono"
+              >
                 {formatClock(remainingSeconds)}
               </span>
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 mt-2">
@@ -477,6 +484,7 @@ export const FocusTimerPage: React.FC = () => {
             {[25, 45, 60].map((mins) => (
               <button
                 key={mins}
+                aria-pressed={targetMinutes === mins}
                 onClick={() => switchMode(mins, 'focus')}
                 className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
                   targetMinutes === mins
@@ -555,6 +563,7 @@ export const FocusTimerPage: React.FC = () => {
                 <button
                   key={sound.id}
                   type="button"
+                  aria-pressed={isActive}
                   onClick={() => toggleSound(sound.id)}
                   className={`py-2 px-2.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 border transition-all ${
                     isActive
