@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
+import { createPublicKey, verify as cryptoVerify } from 'crypto';
 
 // In-memory rate limiting map: userId/ip -> timestamps[]
 const rateLimitMap = new Map<string, number[]>();
@@ -34,6 +35,105 @@ function sanitizeString(val: unknown, maxLen = 300): string {
     .substring(0, maxLen);
 }
 
+// ---------------------------------------------------------------------------
+// Firebase ID token verification
+//
+// This endpoint spends the owner's Gemini quota, so the caller has to prove who
+// they are. The token is a Firebase ID token (RS256, signed by Google). We check
+// the signature against Google's published securetoken keys for OUR project -
+// which needs no service account and no extra dependency - and then check the
+// issuer, audience and lifetime. An unverified or anonymous caller is rejected.
+// ---------------------------------------------------------------------------
+
+const SECURETOKEN_JWKS_URL =
+  'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
+const JWKS_TTL_MS = 60 * 60 * 1000;
+
+export interface SigningKey {
+  kid: string;
+  kty: string;
+  n: string;
+  e: string;
+}
+
+let jwksCache: { fetchedAt: number; keys: SigningKey[] } | null = null;
+
+export function decodeBase64Url(value: string): Buffer {
+  const normalised = value.replace(/-/g, '+').replace(/_/g, '/');
+  return Buffer.from(normalised, 'base64');
+}
+
+export async function fetchSecureTokenKeys(force = false): Promise<SigningKey[]> {
+  if (!force && jwksCache && Date.now() - jwksCache.fetchedAt < JWKS_TTL_MS) {
+    return jwksCache.keys;
+  }
+  const res = await fetch(SECURETOKEN_JWKS_URL);
+  if (!res.ok) throw new Error(`securetoken JWKS request failed with ${res.status}`);
+  const body = (await res.json()) as { keys?: SigningKey[] };
+  const keys = Array.isArray(body.keys) ? body.keys.filter((k) => k && k.kty === 'RSA' && k.kid && k.n && k.e) : [];
+  if (keys.length === 0) throw new Error('securetoken JWKS contained no RSA keys');
+  jwksCache = { fetchedAt: Date.now(), keys };
+  return keys;
+}
+
+export type TokenVerification = { ok: true; uid: string } | { ok: false; reason: string };
+
+export async function verifyFirebaseIdToken(
+  token: string,
+  projectId: string,
+  getKeys: (force?: boolean) => Promise<SigningKey[]> = fetchSecureTokenKeys,
+  now = Date.now()
+): Promise<TokenVerification> {
+  const parts = token.split('.');
+  if (parts.length !== 3) return { ok: false, reason: 'malformed token' };
+  const [rawHeader, rawPayload, rawSignature] = parts;
+
+  let header: { alg?: string; kid?: string };
+  let payload: { sub?: string; aud?: string; iss?: string; exp?: number; iat?: number };
+  try {
+    header = JSON.parse(decodeBase64Url(rawHeader).toString('utf8'));
+    payload = JSON.parse(decodeBase64Url(rawPayload).toString('utf8'));
+  } catch {
+    return { ok: false, reason: 'malformed token' };
+  }
+
+  if (!header || header.alg !== 'RS256') return { ok: false, reason: 'unexpected signing algorithm' };
+  if (typeof header.kid !== 'string' || header.kid.length === 0) return { ok: false, reason: 'missing key id' };
+  if (typeof payload?.sub !== 'string' || payload.sub.length === 0) return { ok: false, reason: 'missing subject' };
+  if (payload.aud !== projectId) return { ok: false, reason: 'wrong audience' };
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) return { ok: false, reason: 'wrong issuer' };
+
+  const expiresAt = Number(payload.exp) * 1000;
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) return { ok: false, reason: 'token expired' };
+  const issuedAt = Number(payload.iat) * 1000;
+  if (Number.isFinite(issuedAt) && issuedAt > now + 60_000) return { ok: false, reason: 'token issued in the future' };
+
+  let keys = await getKeys();
+  let key = keys.find((k) => k.kid === header.kid);
+  if (!key) {
+    // Google rotates keys; refresh once before giving up.
+    keys = await getKeys(true);
+    key = keys.find((k) => k.kid === header.kid);
+  }
+  if (!key) return { ok: false, reason: 'unknown signing key' };
+
+  let signatureValid = false;
+  try {
+    const publicKey = createPublicKey({ key: { kty: 'RSA', n: key.n, e: key.e }, format: 'jwk' } as never);
+    signatureValid = cryptoVerify(
+      'RSA-SHA256',
+      Buffer.from(`${rawHeader}.${rawPayload}`),
+      publicKey,
+      decodeBase64Url(rawSignature)
+    );
+  } catch {
+    return { ok: false, reason: 'signature check failed' };
+  }
+  if (!signatureValid) return { ok: false, reason: 'bad signature' };
+
+  return { ok: true, uid: payload.sub };
+}
+
 export async function handleAiPlanGenerationRequest(
   req: IncomingMessage,
   res: ServerResponse
@@ -67,13 +167,43 @@ export async function handleAiPlanGenerationRequest(
   }
 
   const token = authHeader.split('Bearer ')[1]?.trim();
-  if (!token || token.length < 5) {
+  if (!token) {
     res.statusCode = 401;
     res.end(JSON.stringify({ error: 'Unauthorized. Invalid bearer token format.' }));
     return;
   }
 
-  const clientId = token.substring(0, 32);
+  // Fail closed when the server cannot know which project's tokens to trust.
+  const projectId = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '').trim();
+  if (!projectId) {
+    res.statusCode = 503;
+    res.end(
+      JSON.stringify({
+        error: 'AI_AUTH_UNCONFIGURED',
+        message:
+          'Set FIREBASE_PROJECT_ID (or VITE_FIREBASE_PROJECT_ID) so the server can verify sign-in tokens. Falling back to deterministic scheduling.',
+      })
+    );
+    return;
+  }
+
+  let verification: TokenVerification;
+  try {
+    verification = await verifyFirebaseIdToken(token, projectId);
+  } catch {
+    res.statusCode = 401;
+    res.end(JSON.stringify({ error: 'Unauthorized. Token could not be verified.' }));
+    return;
+  }
+  if (!verification.ok) {
+    res.statusCode = 401;
+    res.end(JSON.stringify({ error: 'Unauthorized. Valid Firebase sign-in token required.' }));
+    return;
+  }
+
+  // Key the limit on the verified account, never on caller-supplied text: the
+  // old key was token.substring(0, 32), so rotating the token reset the limit.
+  const clientId = verification.uid;
 
   // Enforce rate limiting
   const now = Date.now();
