@@ -42,6 +42,12 @@ Must be configured in your serverless provider (Google Cloud Functions, Cloud Ru
 # Google Gemini AI Secret
 GEMINI_API_KEY="AIzaSyYourGoogleAiStudioSecretKeyHere"
 
+# Firebase project whose ID tokens the AI endpoint accepts. Required: the
+# endpoint verifies the caller's ID token against this project's public keys
+# and refuses every request when it is unset (the app then falls back to
+# deterministic planning instead of spending Gemini quota for strangers).
+FIREBASE_PROJECT_ID="studypilot-production"
+
 # Administrator Provisioning & Verification
 ADMIN_EMAIL="admin@studypilot.edu"
 ADMIN_BOOTSTRAP_SECRET="choose_a_strong_random_secret_string_32_chars"
