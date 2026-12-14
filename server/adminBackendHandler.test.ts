@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import type { IncomingMessage } from 'http';
-import { verifyAdminAuth } from './adminBackendHandler';
+import type { IncomingMessage, ServerResponse } from 'http';
+import { EventEmitter } from 'events';
+import { verifyAdminAuth, resolveClientIp, handleAdminRequest } from './adminBackendHandler';
 
 const SECRET = 'test-secret-123';
 
@@ -50,5 +51,70 @@ describe('verifyAdminAuth', () => {
     expect(
       verifyAdminAuth(mockReq({ ip: '203.0.113.9', auth: 'Bearer studypilot_admin_secure_secret_2026' }))
     ).toBe(false);
+  });
+});
+
+describe('resolveClientIp', () => {
+  afterEach(() => { delete process.env.TRUST_PROXY; });
+
+  const withHeader = (ip: string | undefined, xff: string) =>
+    ({ headers: { 'x-forwarded-for': xff }, socket: { remoteAddress: ip } }) as unknown as IncomingMessage;
+
+  it('uses the socket address and ignores a caller-supplied X-Forwarded-For', () => {
+    expect(resolveClientIp(withHeader('203.0.113.7', '1.2.3.4'))).toBe('203.0.113.7');
+    expect(resolveClientIp(withHeader('203.0.113.7', '9.9.9.9'))).toBe('203.0.113.7');
+  });
+
+  it('reads the last hop only when a trusted proxy is configured', () => {
+    process.env.TRUST_PROXY = '1';
+    expect(resolveClientIp(withHeader('10.0.0.2', '198.51.100.4, 10.0.0.2'))).toBe('10.0.0.2');
+    expect(resolveClientIp(withHeader('10.0.0.2', '198.51.100.4'))).toBe('198.51.100.4');
+  });
+
+  it('falls back to the socket when the header is absent and strips IPv6-mapped prefixes', () => {
+    process.env.TRUST_PROXY = '1';
+    expect(resolveClientIp(withHeader('::ffff:203.0.113.7', ''))).toBe('203.0.113.7');
+    expect(resolveClientIp(withHeader('::ffff:203.0.113.9', '1.1.1.1, ::ffff:203.0.113.9'))).toBe('203.0.113.9');
+  });
+});
+
+describe('admin rate limiting cannot be reset with a header', () => {
+  const SECRET = 'bootstrap-secret-for-tests';
+
+  beforeEach(() => { process.env.ADMIN_BOOTSTRAP_SECRET = SECRET; });
+  afterEach(() => { delete process.env.ADMIN_BOOTSTRAP_SECRET; delete process.env.TRUST_PROXY; });
+
+  function bootstrapReq(socketIp: string, xff: string): IncomingMessage {
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      url: '/api/admin/bootstrap',
+      headers: { 'x-forwarded-for': xff, 'x-admin-bootstrap-secret': 'wrong-guess' },
+      socket: { remoteAddress: socketIp },
+    });
+    setTimeout(() => { req.emit('data', Buffer.from('{}')); req.emit('end'); }, 0);
+    return req as unknown as IncomingMessage;
+  }
+
+  type CapturedResponse = ServerResponse & { body: string };
+  function res(): CapturedResponse {
+    const response = {
+      statusCode: 0,
+      body: '',
+      setHeader() {},
+      end(chunk?: string) { response.body = chunk || ''; },
+    };
+    return response as unknown as CapturedResponse;
+  }
+
+  it('locks out after five bootstrap attempts even when every request carries a new X-Forwarded-For', async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) {
+      const response = res();
+      await handleAdminRequest(bootstrapReq('203.0.113.55', `198.51.100.${i + 1}`), response);
+      await new Promise((r) => setTimeout(r, 5));
+      statuses.push(response.statusCode);
+    }
+    expect(statuses.slice(0, 5)).toEqual([403, 403, 403, 403, 403]);
+    expect(statuses[5]).toBe(429);
   });
 });
