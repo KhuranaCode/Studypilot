@@ -120,6 +120,22 @@ function checkRateLimit(
   return true;
 }
 
+// The rate limiters must key on an address the caller cannot choose. X-Forwarded-For
+// is just a request header, so trusting it let a caller reset the limiter on every
+// request by sending a new value - which is exactly what the bootstrap brute-force
+// limit exists to prevent. Read it only when a trusted proxy is in front
+// (TRUST_PROXY=1), and then take the last hop, the address that proxy saw.
+export function resolveClientIp(req: IncomingMessage): string {
+  const socketIp = (req.socket?.remoteAddress || '127.0.0.1').replace(/^::ffff:/, '');
+  if (process.env.TRUST_PROXY !== '1') return socketIp;
+  const header = req.headers['x-forwarded-for'];
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  if (!raw) return socketIp;
+  const hops = raw.split(',').map((hop) => hop.trim()).filter(Boolean);
+  if (hops.length === 0) return socketIp;
+  return hops[hops.length - 1].replace(/^::ffff:/, '');
+}
+
 // Set security headers on all responses
 function applySecurityHeaders(res: ServerResponse, origin: string | undefined): void {
   // Safe CORS origin handling
@@ -196,7 +212,7 @@ export async function handleAdminRequest(
 ): Promise<void> {
   const url = new URL(req.url || '', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
-  const clientIp = (req.headers['x-forwarded-for'] as string) || req.socket.remoteAddress || '127.0.0.1';
+  const clientIp = resolveClientIp(req);
   const origin = req.headers.origin as string | undefined;
 
   applySecurityHeaders(res, origin);
