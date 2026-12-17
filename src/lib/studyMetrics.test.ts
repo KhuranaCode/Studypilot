@@ -111,6 +111,36 @@ describe('findNextScheduledSession', () => {
     const now = new Date(2026, 9, 24, 20, 0, 0);
     expect(findNextScheduledSession([], now)).toBeNull();
   });
+
+  it('does not resurrect yesterday block just after midnight local time', () => {
+    // 01:00 local on 17 Dec 2026 is still 16 Dec in UTC, and that UTC date is
+    // what the old toISOString() slice used: yesterday finished block looked
+    // "upcoming" again, so the dashboard pointed at a block already missed.
+    const now = new Date(2026, 11, 17, 1, 0, 0);
+    const yesterday = new Date(2026, 11, 16, 12, 0, 0);
+    const sessions = [
+      session({
+        id: 'yesterday',
+        date: formatDateToYYYYMMDD(yesterday),
+        startTime: '21:00',
+        endTime: '22:00',
+      }),
+    ];
+    expect(findNextScheduledSession(sessions, now)).toBeNull();
+  });
+
+  it('still returns a later block on the local date', () => {
+    const now = new Date(2026, 11, 17, 1, 0, 0);
+    const sessions = [
+      session({
+        id: 'tonight',
+        date: formatDateToYYYYMMDD(now),
+        startTime: '23:00',
+        endTime: '23:45',
+      }),
+    ];
+    expect(findNextScheduledSession(sessions, now)?.id).toBe('tonight');
+  });
 });
 
 describe('calculateTaskMetrics', () => {
