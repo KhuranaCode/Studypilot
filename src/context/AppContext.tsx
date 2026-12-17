@@ -9,6 +9,7 @@ import {
   ActivityData,
   NotificationItem,
 } from '../types';
+import { getTodayDateString } from '../lib/studyMetrics';
 import {
   INITIAL_SUBJECTS,
   INITIAL_TASKS,
@@ -124,7 +125,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // Dynamically derive notifications from real upcoming deadlines and active course milestones
   useEffect(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayDateString();
     const generatedNotifs: NotificationItem[] = [];
 
     // Overdue tasks
@@ -401,7 +402,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     isSavingSessionRef.current = true;
 
     try {
-      const todayStr = new Date().toISOString().split('T')[0];
+      const todayStr = getTodayDateString();
       const subject = subjects.find((s) => s.id === sessionData.subjectId);
       const title = subject ? `${subject.code} Focus Session` : 'Deep Work Session';
 
