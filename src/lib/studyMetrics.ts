@@ -90,7 +90,9 @@ export const calculateStudyStreak = (sessions: StudySession[], todayStr = getTod
  * Find the next upcoming uncompleted study session
  */
 export const findNextScheduledSession = (sessions: StudySession[], now = new Date()): StudySession | null => {
-  const todayStr = now.toISOString().split('T')[0];
+  // Local calendar date, not the UTC one: a session dated yesterday must not
+  // still count as upcoming between midnight and 05:30 IST.
+  const todayStr = getTodayDateString(now);
   const currentTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
   const upcoming = sessions
