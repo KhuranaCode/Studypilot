@@ -8,6 +8,7 @@ import {
   PlanGenerationConfig,
 } from '../types';
 import { validateAndRepairSchedule, minutesToTime, timeToMinutes } from './scheduleValidator';
+import { formatDateToYYYYMMDD, getTodayDateString } from '../lib/studyMetrics';
 
 // Zod Schema for Structured AI Schedule Output
 export const AiSessionSchema = z.object({
@@ -47,10 +48,12 @@ export const generateDeterministicPlan = (
 
   // Compute 7-day date window starting from today
   const today = new Date();
-  const weekStart = today.toISOString().split('T')[0];
+  // Local calendar dates: after midnight IST the UTC date is still yesterday,
+  // which used to start the whole 7-day plan a day early.
+  const weekStart = formatDateToYYYYMMDD(today);
   const endDate = new Date(today);
   endDate.setDate(endDate.getDate() + 6);
-  const weekEnd = endDate.toISOString().split('T')[0];
+  const weekEnd = formatDateToYYYYMMDD(endDate);
 
   const rawSessions: StudySession[] = [];
 
@@ -69,7 +72,7 @@ export const generateDeterministicPlan = (
   for (let d = 0; d < 7; d++) {
     const curDateObj = new Date(today);
     curDateObj.setDate(curDateObj.getDate() + d);
-    const dateStr = curDateObj.toISOString().split('T')[0];
+    const dateStr = formatDateToYYYYMMDD(curDateObj);
 
     const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const dayAbbrev = days[curDateObj.getDay()];
@@ -226,8 +229,8 @@ export const requestAiStudyPlan = async (
         return {
           id: `plan-${Date.now()}`,
           title: parsed.data.title,
-          weekStart: new Date().toISOString().split('T')[0],
-          weekEnd: new Date(Date.now() + 6 * 86400000).toISOString().split('T')[0],
+          weekStart: getTodayDateString(),
+          weekEnd: formatDateToYYYYMMDD(new Date(Date.now() + 6 * 86400000)),
           status: 'draft',
           summary: parsed.data.summary,
           assumptions: parsed.data.assumptions,
