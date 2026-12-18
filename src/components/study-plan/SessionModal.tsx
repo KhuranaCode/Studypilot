@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
+import { getTodayDateString } from '../../lib/studyMetrics';
 
 interface SessionModalProps {
   isOpen: boolean;
@@ -43,7 +44,7 @@ export const SessionModal: React.FC<SessionModalProps> = ({
       setTitle('');
       setSubjectId(subjects[0]?.id || '');
       setTaskId('');
-      setDate(defaultDate || new Date().toISOString().split('T')[0]);
+      setDate(defaultDate || getTodayDateString());
       setStartTime('10:00');
       setEndTime('11:30');
       setNotes('');
