@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { Button } from '../ui/Button';
+import { getTodayDateString } from '../../lib/studyMetrics';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -37,7 +38,7 @@ export const TaskModal: React.FC<TaskModalProps> = ({ isOpen, onClose, taskToEdi
       setTitle('');
       setDescription('');
       setSubjectId(subjects[0]?.id || '');
-      setDueDate(new Date().toISOString().split('T')[0]);
+      setDueDate(getTodayDateString());
       setPriority('medium');
       setEstimatedMinutes(45);
       setIsExam(false);
