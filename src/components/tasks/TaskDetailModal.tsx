@@ -4,6 +4,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { SubjectBadge } from '../ui/SubjectBadge';
+import { getTodayDateString } from '../../lib/studyMetrics';
 import {
   Calendar,
   Clock3,
@@ -35,7 +36,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 }) => {
   if (!task) return null;
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = getTodayDateString();
   const isOverdue = !task.completed && task.dueDate < todayStr;
   const isDueToday = !task.completed && task.dueDate === todayStr;
 
