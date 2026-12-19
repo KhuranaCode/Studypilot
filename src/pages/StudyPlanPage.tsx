@@ -25,7 +25,7 @@ import { SessionModal } from '../components/study-plan/SessionModal';
 import { GeneratePlanModal } from '../components/study-plan/GeneratePlanModal';
 import { Tilt3DCard } from '../components/3d/Tilt3DCard';
 import { ThreeDButton } from '../components/3d/ThreeDButton';
-import { getTodayDateString } from '../lib/studyMetrics';
+import { formatDateToYYYYMMDD, getTodayDateString } from '../lib/studyMetrics';
 import type { StudySession } from '../types';
 
 const getWeekDates = (anchor: Date): Date[] => {
@@ -84,7 +84,9 @@ export const StudyPlanPage: React.FC = () => {
   };
   const goToToday = () => setCurrentDate(new Date());
 
-  const toDateStr = (d: Date) => d.toISOString().split('T')[0];
+  // Local calendar date: toISOString() is UTC, which is yesterday until 05:30 IST
+  // and put every day column one day out.
+  const toDateStr = (d: Date) => formatDateToYYYYMMDD(d);
 
   const openAddModal = (dateStr?: string) => {
     setSessionToEdit(null);
