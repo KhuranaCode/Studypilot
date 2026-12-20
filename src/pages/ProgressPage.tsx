@@ -16,6 +16,7 @@ import { ProgressRing } from '../components/progress/ProgressRing';
 import { WeeklyActivityChart } from '../components/dashboard/WeeklyActivityChart';
 import { Tilt3DCard } from '../components/3d/Tilt3DCard';
 import {
+  formatDateToYYYYMMDD,
   getTodayDateString,
   calculateThisWeekCompletedHours,
   calculateStudyStreak,
@@ -35,7 +36,9 @@ export const ProgressPage: React.FC = () => {
     const days = period === 'week' ? 7 : 30;
     const start = new Date(now);
     start.setDate(now.getDate() - (days - 1));
-    const startStr = start.toISOString().split('T')[0];
+    // Local calendar date: toISOString() is UTC, so after midnight the window
+    // started a day early and covered 8 days instead of 7.
+    const startStr = formatDateToYYYYMMDD(start);
     const filtered = completedSessions.filter((s) => s.date >= startStr && s.date <= todayStr);
     const hours = filtered.reduce((sum, s) => sum + (Number(s.durationMinutes) || 0) / 60, 0);
     return {
