@@ -1,4 +1,5 @@
 import { Subject, Task, StudySession, UserPreferences, ActivityData, NotificationItem } from '../types';
+import { formatDateToYYYYMMDD } from '../lib/studyMetrics';
 
 export const INITIAL_SUBJECTS: Subject[] = [
   {
@@ -62,7 +63,7 @@ export const INITIAL_SUBJECTS: Subject[] = [
 const getRelativeDateStr = (offsetDays: number): string => {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
-  return d.toISOString().split('T')[0];
+  return formatDateToYYYYMMDD(d);
 };
 
 export const INITIAL_TASKS: Task[] = [
