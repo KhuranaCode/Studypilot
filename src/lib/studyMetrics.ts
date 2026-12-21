@@ -131,7 +131,9 @@ export const calculateWeeklyActivityData = (
 
     const dayTasksCount = tasks.filter((t) => {
       if (!t.completed) return false;
-      const completedDate = t.completedAt ? t.completedAt.split('T')[0] : t.dueDate;
+      // completedAt is a UTC timestamp; slicing it put a task ticked off at
+      // 00:30 IST on the previous day's bar.
+      const completedDate = t.completedAt ? formatDateToYYYYMMDD(new Date(t.completedAt)) : t.dueDate;
       return completedDate === dateStr;
     }).length;
 
