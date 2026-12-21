@@ -117,6 +117,14 @@ function checkRateLimit(
 
   validTimestamps.push(now);
   map.set(clientIp, validTimestamps);
+
+  // Drop idle addresses once the map gets large, so a long-running server does
+  // not accumulate one entry per address it has ever seen.
+  if (map.size > 5000) {
+    for (const [key, stamps] of map) {
+      if (!stamps.some((t) => now - t < windowMs)) map.delete(key);
+    }
+  }
   return true;
 }
 
@@ -152,6 +160,10 @@ function applySecurityHeaders(res: ServerResponse, origin: string | undefined): 
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-admin-bootstrap-secret');
   res.setHeader('Access-Control-Max-Age', '86400');
+  // The allowed origin depends on the request Origin, so a shared cache must key
+  // on it; and none of these admin responses may be cached at all.
+  res.setHeader('Vary', 'Origin');
+  res.setHeader('Cache-Control', 'no-store');
 
   // Hardened HTTP security headers
   res.setHeader('X-Content-Type-Options', 'nosniff');
