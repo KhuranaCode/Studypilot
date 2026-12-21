@@ -3,6 +3,7 @@ import type { StudySession, Task } from '../types';
 import {
   calculateStudyStreak,
   calculateSubjectStudyHours,
+  calculateWeeklyActivityData,
   calculateTaskMetrics,
   calculateThisWeekCompletedHours,
   calculateTodayCompletedHours,
@@ -179,5 +180,16 @@ describe('calculateSubjectStudyHours', () => {
     const [result] = calculateSubjectStudyHours(subjects, sessions);
     expect(result.actualHoursStudied).toBe(5);
     expect(result.progressPercent).toBe(33);
+  });
+});
+
+describe('calculateWeeklyActivityData', () => {
+  it('counts a task completed just after midnight local time on the local day', () => {
+    const now = new Date(2026, 11, 21, 1, 0, 0); // 01:00 local, Mon 21 Dec 2026
+    const completedAt = new Date(2026, 11, 21, 0, 30, 0).toISOString(); // 00:30 local = 19:00 UTC on the 20th
+    const tasks = [task({ id: 't-midnight', completed: true, completedAt, dueDate: '2026-12-21' })];
+    const data = calculateWeeklyActivityData([], tasks, now);
+    const monday = data.find((d) => d.fullDate === '2026-12-21');
+    expect(monday?.tasksCompleted).toBe(1);
   });
 });
