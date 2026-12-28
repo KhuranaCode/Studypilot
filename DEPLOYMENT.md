@@ -2,12 +2,14 @@
 
 This guide contains end-to-end instructions for deploying **StudyPilot** to production using **Firebase Hosting**, **Cloud Firestore**, and serverless endpoints with security rules, environment variables, administrator provisioning, and cost projections.
 
+> **Where it runs today:** the live demo at <https://khuranacode.github.io/Studypilot/> is deployed by GitHub Pages, not Firebase. `.github/workflows/pages.yml` builds from source on every push to `main` (`npm ci`, `npm run build`, upload `dist/`) and ignores the `dist/` committed in the repo, so a source change is enough to ship. The Firebase instructions below are the production runbook for when the app needs Firestore-backed accounts, the Gemini endpoint and the admin portal.
+
 ---
 
 ## 1. Architecture Overview
 
 * **Frontend SPA**: React 18 + Vite + TypeScript built to `dist/`, hosted on **Firebase Hosting** with global CDN caching and Single Page Application rewrite rules (`** -> /index.html`).
-* **Database**: **Cloud Firestore** in Native Mode with user-isolated security rules ([firestore.rules](file:///home/aaaditya/my_projects/StudyPilot/firestore.rules)) and compound query indexes ([firestore.indexes.json](file:///home/aaaditya/my_projects/StudyPilot/firestore.indexes.json)).
+* **Database**: **Cloud Firestore** in Native Mode with user-isolated security rules ([firestore.rules](firestore.rules)) and compound query indexes ([firestore.indexes.json](firestore.indexes.json)).
 * **Authentication**: **Firebase Authentication** with Email/Password and Google Sign-In, scoped to production authorized domains.
 * **Server-Side API**: Handlers in `server/` (`aiBackendHandler.ts` and `adminBackendHandler.ts`) protecting secret credentials:
   - `GEMINI_API_KEY`: Google Gemini AI studio secret (never exposed to client bundle).
