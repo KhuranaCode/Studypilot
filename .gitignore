@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Build output (the GitHub Pages workflow builds from source)
+dist/
+
+# Local environment files - hold the server secrets described in the README
+.env
+.env.*
+!.env.example
+
+# Test and tooling output
+coverage/
+*.local
+*.log
+firebase-debug.log
+.firebase/
+
+# OS files
+.DS_Store
