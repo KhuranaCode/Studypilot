@@ -58,11 +58,11 @@ StudyPilot features a cohesive, premium blue-and-lavender theme built on CSS cus
 
 * **Frontend Framework**: React 18, TypeScript, Vite
 * **Styling**: Tailwind CSS (Tailored Pilot Palette), Lucide React icons
-* **Authentication & Database**: Firebase Authentication (v10 SDK), Cloud Firestore
+* **Authentication & Database**: Firebase Authentication (v11 SDK), Cloud Firestore
 * **Validation**: Zod schema validation
 * **AI Provider**: Google Gemini 1.5 Flash with deterministic engine fallback
-* **Testing**: Vitest (18 automated tests across 3 suites)
-* **Deployment**: Firebase Hosting SPA configuration with automated cache headers and Cloud Firestore indexes
+* **Testing**: Vitest - `npm test` runs 36 tests across 4 files (study metrics and date helpers, both server handlers, the AI planner service)
+* **Deployment**: GitHub Pages, rebuilt from source on every push to `main` by `.github/workflows/pages.yml` (that is the live demo); Firebase Hosting SPA configuration with cache headers and Firestore indexes is included for the production path described in [DEPLOYMENT.md](DEPLOYMENT.md)
 
 ---
 
@@ -194,19 +194,23 @@ StudyPilot includes automated tests covering study-metric calculations, administ
 npm test
 ```
 
-### Test Suites (18 tests across 3 suites):
-1. **`src/lib/studyMetrics.test.ts`** (11 tests):
-   * Date formatting and daily/weekly completed-hours calculations.
+### Test Suites (36 tests across 4 files):
+1. **`src/lib/studyMetrics.test.ts`** - study metrics and calendar dates:
+   * Date formatting, daily/weekly completed-hours calculations, and the local-calendar-date behaviour (a session or task logged just after midnight local time belongs to that day, not the previous one).
    * Study-streak tracking (today/yesterday grace, gap handling).
-   * Next scheduled session retrieval.
+   * Next scheduled session retrieval, including not resurrecting yesterday's block.
    * Task urgency classification (due today, overdue, due within 48h).
-   * Per-subject study-hour aggregation with progress percentages.
-2. **`server/adminBackendHandler.test.ts`** (6 tests):
+   * Per-subject study-hour aggregation with progress percentages, and the weekly activity chart.
+2. **`server/adminBackendHandler.test.ts`** - admin endpoint security:
    * Admin authorization via bootstrap header and Bearer token.
    * Rejection of wrong secrets and fail-closed behavior with no configured secret.
    * Public demo token accepted only from loopback, refused from remote addresses.
-3. **`src/services/aiPlannerService.test.ts`** (1 test):
-   * AI planning service behavior in configuration setup mode.
+   * Client-IP resolution that ignores a caller-supplied `X-Forwarded-For` unless a trusted proxy is configured, and the bootstrap rate limit holding when every request carries a new one.
+3. **`server/aiBackendHandler.test.ts`** - AI endpoint security:
+   * Firebase ID-token verification against the configured project: a correctly signed token is accepted, and tampered payloads, a foreign signing key, another project, a wrong issuer, an expired token, an unsigned token, an unknown key id, a token with no subject and garbage are all refused.
+4. **`src/services/aiPlannerService.test.ts`** - planning service:
+   * In-browser deterministic generation when no backend is configured (never calls the network).
+   * The generated week window starting on the local date.
 
 ---
 
