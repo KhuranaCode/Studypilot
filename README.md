@@ -68,7 +68,7 @@ StudyPilot features a cohesive, premium blue-and-lavender theme built on CSS cus
 
 ## 3. Environment Variables & Secret Management
 
-Create a `.env` file in the project root based on `.env.example`:
+Create a `.env` file in the project root (it is git-ignored; there is no committed `.env.example`, so the block below is the complete set):
 
 ```bash
 # ==============================================================================
@@ -90,9 +90,30 @@ VITE_USE_FIREBASE_EMULATORS="false"
 # Server-Side Secrets (NEVER exposed to browser, Git, or client code)
 # ==============================================================================
 GEMINI_API_KEY="your_google_gemini_api_key_here"
+
+# Firebase project whose ID tokens the AI endpoint accepts. Falls back to
+# VITE_FIREBASE_PROJECT_ID when unset; with neither set the endpoint refuses
+# every token rather than accepting an unchecked one.
+FIREBASE_PROJECT_ID="your_project_id"
+
+# Admin API. ADMIN_BOOTSTRAP_SECRET is the secret an admin presents to sign in
+# (the endpoint fails closed when it is unset - there is no default), and
+# ADMIN_EMAIL is the account treated as admin.
+ADMIN_BOOTSTRAP_SECRET="a_long_random_string"
+ADMIN_EMAIL="admin@studypilot.edu"
+
+# Public URL of the deployed app. Both server handlers allow CORS only from the
+# three localhost dev ports plus this origin.
+APP_URL="https://khuranacode.github.io/Studypilot"
+
+# Set to 1 only when the server sits behind a proxy you control (Cloud Run,
+# Render, nginx). The handlers then take the last X-Forwarded-For hop as the
+# client IP; without it they use the socket address, so a caller cannot reset
+# the rate limits by inventing a header value.
+TRUST_PROXY="1"
 ```
 
-> **Security Note:** The `GEMINI_API_KEY` is purely a server-side secret consumed by `server/aiBackendHandler.ts`. It does not have a `VITE_` prefix and is never bundled into the client build.
+> **Security Note:** `GEMINI_API_KEY`, `ADMIN_BOOTSTRAP_SECRET` and `FIREBASE_PROJECT_ID` are server-side only. None has a `VITE_` prefix, so none is bundled into the client build. The client never sees the Gemini key or the admin secret; it only ever holds a Firebase ID token, which the server verifies.
 
 ---
 
